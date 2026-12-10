@@ -448,45 +448,37 @@ function textCanvas(text) {
 /* ---- js/code.js ---- */
 /* The code that scrolls under the art. Plausible Python, tokenised for colour. */
 
-const SCRIPT = `# ascii_reel.py - turn a photo or a video into ASCII art, and a video into an ASCII reel.
-# Install: pip install pillow   (for video you also need ffmpeg on your PATH)
-# Photo:   python ascii_reel.py portrait.jpg --cols 104 --out portrait.txt
-# Video:   python ascii_reel.py clip.mp4 --cols 104 --fps 12 --out reel.mp4
-import argparse, os, shutil, subprocess, sys, tempfile
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+const SCRIPT = `# ascii_reel.py - a photo or a video becomes an ASCII reel that looks like the Codecrt demo:
+# a terminal window with the art, the code panel underneath, warm ink on near-black.
+# Photo:  python ascii_reel.py portrait.jpg --cols 104 --out portrait.png
+# Video:  python ascii_reel.py clip.mp4 --fps 12 --out reel.mp4
+# Needs: pip install pillow          (stills)
+#        ffmpeg on your PATH        (video only)
+import argparse, math, os, shutil, subprocess, sys, tempfile
+from PIL import Image, ImageDraw, ImageFont
 
 RAMP = " .:-=+*#%@"
-FONT_CANDIDATES = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-    "/System/Library/Fonts/Menlo.ttc",
-    "C:/Windows/Fonts/consola.ttf",
-]
+BG = (5, 5, 20)          # page background
+INK = (240, 220, 205)    # warm ink
+DIM = (128, 126, 138)    # chrome and line numbers
+ACCENT = (126, 242, 196)
+W, H = 1080, 1920
+WIN = (44, 150, 1036, 1740)          # left, top, right, bottom of the terminal window
+ROW_FACTOR = 0.48
+COLS = 104
+STRETCH_LO, STRETCH_HI = 2, 95       # per-frame percentile stretch
+TARGET = 0.45            # median cell of the subject lands here after the curve
+DENSE_CAP = 0.15                     # at most this much of the grid on the two densest chars
 
-def grid(img, cols):
-    """Grayscale image -> list of strings, one per row."""
-    w, h = img.size
-    rows = max(1, int(cols * h / w * 0.48))
-    small = ImageOps.autocontrast(img.convert("L")).resize((cols, rows), Image.LANCZOS)
-    px = small.load()
-    out = []
-    for y in range(rows):
-        out.append("".join(RAMP[int(px[x, y] * (len(RAMP) - 1) / 255)] for x in range(cols)))
-    return out
+MONO = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/System/Library/Fonts/Menlo.ttc",
+        "C:/Windows/Fonts/consola.ttf"]
+MONO_B = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+          "/System/Library/Fonts/Menlo.ttc",
+          "C:/Windows/Fonts/consola.ttf"]
 
-def load(path):
-    img = Image.open(path)
-    if img.mode in ("RGBA", "LA", "P"):
-        img = img.convert("RGBA")
-        bg = Image.new("RGBA", img.size, (0, 0, 0, 255))
-        img = Image.alpha_composite(bg, img)
-    return img.convert("RGB")
-
-def write_text(lines, path):
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\\n".join(lines) + "\\n")
-
-def font(size):
-    for p in FONT_CANDIDATES:
+def font(size, bold=False):
+    for p in (MONO_B if bold else MONO):
         if os.path.exists(p):
             try:
                 return ImageFont.truetype(p, size)
@@ -494,27 +486,157 @@ def font(size):
                 pass
     return ImageFont.load_default()
 
-def draw_ascii(lines, out_png, size=(1080, 1920), bg=(11, 14, 20), fg=(120, 240, 170)):
-    W, H = size
-    img = Image.new("RGB", size, bg)
+def load(path):
+    """Open a photo as RGB, flattening any transparency onto the page background."""
+    img = Image.open(path)
+    if img.mode in ("RGBA", "LA", "P"):
+        img = img.convert("RGBA")
+        flat = Image.new("RGBA", img.size, BG + (255,))
+        img = Image.alpha_composite(flat, img)
+    return img.convert("RGB")
+
+def percentile(values, p):
+    """p-th percentile of a list of 0-255 ints, by histogram."""
+    if not values:
+        return 0
+    hist = [0] * 256
+    for v in values:
+        hist[v] += 1
+    total = len(values)
+    want = max(1, int(round(total * p / 100.0)))
+    seen = 0
+    for i, c in enumerate(hist):
+        seen += c
+        if seen >= want:
+            return i
+    return 255
+
+def background_mask(px, cols, rows):
+    """Flood fill from the border over pixels sitting at the border's own level."""
+    border = [px[x, y] for x in range(cols) for y in (0, rows - 1)]
+    border += [px[x, y] for y in range(rows) for x in (0, cols - 1)]
+    level = sorted(border)[len(border) // 2]
+    close = [[abs(px[x, y] - level) < 19 for x in range(cols)] for y in range(rows)]
+    seen = [[False] * cols for _ in range(rows)]
+    stack = []
+    for x in range(cols):
+        for y in (0, rows - 1):
+            if close[y][x]:
+                stack.append((x, y)); seen[y][x] = True
+    for y in range(rows):
+        for x in (0, cols - 1):
+            if close[y][x] and not seen[y][x]:
+                stack.append((x, y)); seen[y][x] = True
+    while stack:
+        x, y = stack.pop()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < cols and 0 <= ny < rows and close[ny][nx] and not seen[ny][nx]:
+                seen[ny][nx] = True
+                stack.append((nx, ny))
+    return seen
+
+def grid(img, cols=COLS, gamma=None):
+    """Photo -> rows of characters, using the tone handling the demo uses."""
+    w, h = img.size
+    rows = max(1, int(cols * h / w * ROW_FACTOR))
+    small = img.convert("L").resize((cols, rows), Image.LANCZOS)
+    px = small.load()
+    bg = background_mask(px, cols, rows)
+    subject = [px[x, y] for y in range(rows) for x in range(cols) if not bg[y][x]]
+    lo = percentile(subject, STRETCH_LO)
+    hi = percentile(subject, STRETCH_HI)
+    if hi <= lo:
+        lo, hi = 0, 255
+    if gamma is None:
+        # pick the curve from the photo itself, so a bright face and a dim clip both read
+        mid = percentile(subject, 50)
+        raw = min(0.98, max(0.02, (mid - lo) / float(hi - lo)))
+        gamma = max(1.2, min(4.5, math.log(TARGET) / math.log(raw)))
+    cells = []
+    for y in range(rows):
+        line = []
+        for x in range(cols):
+            if bg[y][x]:
+                line.append(0.0)
+                continue
+            t = (px[x, y] - lo) / float(hi - lo)
+            t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+            line.append(t ** gamma)
+        cells.append(line)
+    k = 1.0
+    for _ in range(24):
+        dense = sum(1 for line in cells for t in line if t * k >= 0.78)
+        if dense <= DENSE_CAP * cols * rows:
+            break
+        k *= 0.94
+    out = []
+    for line in cells:
+        out.append("".join(RAMP[int(min(1.0, t * k) * (len(RAMP) - 1))] for t in line))
+    return out, gamma
+
+def source_lines():
+    """The code panel shows this very file, so the panel never lies."""
+    try:
+        with open(os.path.abspath(__file__), encoding="utf-8") as f:
+            return f.read().splitlines()
+    except OSError:
+        return ["# ascii_reel.py"]
+
+def draw_frame(lines, cols=COLS, visible_code=None):
+    """One 1080x1920 frame: terminal window with the art, code panel below it."""
+    img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    cols = max(len(l) for l in lines)
-    fs = max(6, int(min(W / cols * 1.6, H / max(1, len(lines)) / 1.05)))
-    f = font(fs)
-    cw = fs * 0.6
-    x = (W - cols * cw) / 2
-    y = (H - len(lines) * fs * 1.05) / 2
+    x0, y0, x1, y1 = WIN
+    d.rounded_rectangle([x0, y0, x1, y1], 18, fill=(11, 14, 26), outline=(34, 36, 52), width=2)
+    # title bar
+    d.rounded_rectangle([x0, y0, x1, y0 + 54], 18, fill=(16, 19, 33))
+    d.rectangle([x0, y0 + 40, x1, y0 + 54], fill=(16, 19, 33))
+    for i, c in enumerate([(255, 95, 87), (255, 189, 46), (39, 201, 63)]):
+        d.ellipse([x0 + 22 + i * 26, y0 + 21, x0 + 36 + i * 26, y0 + 35], fill=c)
+    f_title = font(19)
+    d.text((x0 + 120, y0 + 18), "ascii_reel.py", font=f_title, fill=(198, 202, 216))
+    meta = "Python 3.12  ·  utf-8"
+    d.text((x1 - 22 - d.textlength(meta, font=f_title), y0 + 18), meta, font=f_title, fill=DIM)
+    # the art
+    rows = len(lines)
+    art_top = y0 + 80
+    art_bottom = y0 + 54 + int((y1 - y0 - 54) * 0.62)
+    cell_h = (art_bottom - art_top) / max(1, rows)
+    cell_w = (x1 - x0 - 60) / cols
+    size = max(6, int(min(cell_h * 1.15, cell_w * 1.45)))
+    f_art = font(size, bold=False)
+    ax = x0 + (x1 - x0 - cols * cell_w) / 2
     for i, line in enumerate(lines):
-        d.text((x, y + i * fs * 1.05), line, font=f, fill=fg)
-    img.save(out_png)
+        d.text((ax, art_top + i * cell_h), line, font=f_art, fill=INK)
+    # code panel
+    code = source_lines() if visible_code is None else visible_code
+    panel_top = art_bottom + 14
+    d.line([x0 + 20, panel_top - 6, x1 - 20, panel_top - 6], fill=(34, 36, 52), width=1)
+    f_code = font(15)
+    lh = 21
+    gutter = x0 + 26
+    body = x0 + 92
+    room = max(0, (y1 - 46 - panel_top) // lh)
+    first = max(0, len(code) - room) if len(code) > room else 0
+    for i, text in enumerate(code[first:first + room]):
+        y = panel_top + 6 + i * lh
+        d.text((gutter, y), str(first + i + 1), font=f_code, fill=(86, 88, 104))
+        d.text((body, y), text[:104], font=f_code, fill=(214, 216, 228))
+    # status bar
+    d.rectangle([x0, y1 - 40, x1, y1], fill=(16, 19, 33))
+    f_s = font(15)
+    d.text((x0 + 24, y1 - 31), "ascii_reel.py", font=f_s, fill=ACCENT)
+    right = "Ln %d, Col %d   UTF-8   %dx%d" % (first + 1, 1, W, H)
+    d.text((x1 - 24 - d.textlength(right, font=f_s), y1 - 31), right, font=f_s, fill=DIM)
+    return img
 
 def is_video(path):
     return path.lower().endswith((".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"))
 
 def main():
-    ap = argparse.ArgumentParser(description="Photo or video to ASCII art.")
+    ap = argparse.ArgumentParser(description="Photo or video to an ASCII reel.")
     ap.add_argument("source")
-    ap.add_argument("--cols", type=int, default=104)
+    ap.add_argument("--cols", type=int, default=COLS)
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
@@ -522,14 +644,14 @@ def main():
         sys.exit("no such file: " + a.source)
 
     if not is_video(a.source):
-        lines = grid(load(a.source), a.cols)
-        out = a.out or os.path.splitext(a.source)[0] + ".txt"
-        write_text(lines, out)
+        lines, _ = grid(load(a.source), a.cols)
+        out = a.out or os.path.splitext(a.source)[0] + ".png"
+        draw_frame(lines, a.cols).save(out)
         print("wrote", out, "-", len(lines), "rows x", a.cols, "cols")
         return
 
     if not shutil.which("ffmpeg"):
-        sys.exit("ffmpeg is needed to read and write video: install it and try again")
+        sys.exit("ffmpeg is needed for video: install it and try again")
     out = a.out or os.path.splitext(a.source)[0] + "_reel.mp4"
     tmp = tempfile.mkdtemp(prefix="ascii_reel_")
     try:
@@ -538,9 +660,10 @@ def main():
         frames = sorted(f for f in os.listdir(tmp) if f.startswith("f_"))
         if not frames:
             sys.exit("ffmpeg produced no frames")
+        gamma = None
         for i, name in enumerate(frames, 1):
-            lines = grid(load(os.path.join(tmp, name)), a.cols)
-            draw_ascii(lines, os.path.join(tmp, "a_%05d.png" % i))
+            lines, gamma = grid(load(os.path.join(tmp, name)), a.cols, gamma)
+            draw_frame(lines, a.cols).save(os.path.join(tmp, "a_%05d.png" % i))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps),
                         "-i", os.path.join(tmp, "a_%05d.png"), "-c:v", "libx264",
                         "-pix_fmt", "yuv420p", out], check=True)
@@ -550,66 +673,7 @@ def main():
 
 if __name__ == "__main__":
     main()
-`
-
-const KEYWORDS = new Set([
-  "from", "import", "def", "return", "for", "in", "if", "else", "elif", "while",
-  "with", "as", "class", "try", "except", "pass", "None", "True", "False", "and",
-  "or", "not", "is", "lambda", "yield", "raise", "global", "assert",
-]);
-const BUILTINS = new Set(["print", "int", "str", "len", "range", "list", "float", "max", "min", "round", "open"]);
-
-const CODE_LINES = SCRIPT.split("\n");
-
-/* Very small tokeniser: enough for colouring, not a parser. */
-function tokenize(line) {
-  const out = [];
-  let i = 0;
-  while (i < line.length) {
-    const ch = line[i];
-    if (ch === "#") { out.push({ t: "comment", s: line.slice(i) }); break; }
-    if (ch === '"' || ch === "'") {
-      const quote = ch;
-      let j = i + 1;
-      while (j < line.length && line[j] !== quote) {
-        if (line[j] === "\\") j += 1;
-        j += 1;
-      }
-      out.push({ t: "string", s: line.slice(i, Math.min(j + 1, line.length)) });
-      i = j + 1;
-      continue;
-    }
-    if (/[0-9]/.test(ch)) {
-      let j = i;
-      while (j < line.length && /[0-9._]/.test(line[j])) j += 1;
-      out.push({ t: "number", s: line.slice(i, j) });
-      i = j;
-      continue;
-    }
-    if (/[A-Za-z_]/.test(ch)) {
-      let j = i;
-      while (j < line.length && /[A-Za-z0-9_]/.test(line[j])) j += 1;
-      const word = line.slice(i, j);
-      const next = line[j];
-      let type = "plain";
-      if (KEYWORDS.has(word)) type = "keyword";
-      else if (BUILTINS.has(word)) type = "builtin";
-      else if (next === "(") type = "func";
-      else if (word === word.toUpperCase() && word.length > 1) type = "const";
-      out.push({ t: type, s: word });
-      i = j;
-      continue;
-    }
-    out.push({ t: "plain", s: ch });
-    i += 1;
-  }
-  return out;
-}
-
-/* Line content repeated enough for a long scroll. */
-function lineAt(index) {
-  return CODE_LINES[((index % CODE_LINES.length) + CODE_LINES.length) % CODE_LINES.length];
-}
+`;
 
 
 /* ---- js/recorder.js ---- */
