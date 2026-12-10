@@ -265,6 +265,16 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
 
 .panel.crypt-mode > .block:not(.source) { display: none; }
 
+.crypt .primary { display: block; width: 100%; max-width: 100%; box-sizing: border-box; text-align: center; white-space: normal; }
+.crypt { padding-bottom: 96px; }
+@media (max-width: 520px) { .crypt .hash { display: block; } .crypt .hash span { display: block; margin-bottom: 2px; } }
+
+@media (max-width: 860px) {
+  .app:has(.panel.crypt-mode) { grid-template-rows: auto minmax(0, 1fr); }
+  .panel.crypt-mode { order: -1; max-height: none; border-top: 0; border-bottom: 1px solid var(--line); }
+  .crypt { order: 0; padding-bottom: 24px; }
+}
+
 </style>
 </head>
 <body>
@@ -1919,7 +1929,7 @@ async function doEncrypt(file) {
     a.href = url;
     a.download = r.name;
     a.hidden = false;
-    a.textContent = `Download ${r.name}`;
+    a.textContent = "Download code file";
     $("encSub").textContent = `${r.size.toLocaleString()} bytes in, ${r.codeSize.toLocaleString()} bytes of code out`;
     toast("Code file ready");
   } catch (e) {
@@ -1943,7 +1953,7 @@ async function doDecrypt(file) {
     a.href = url;
     a.download = r.name;
     a.hidden = false;
-    a.textContent = `Download ${r.name}`;
+    a.textContent = "Download the file";
     $("decSub").textContent = `${r.size.toLocaleString()} bytes restored`;
     toast("File restored");
   } catch (e) {
@@ -2136,4 +2146,4 @@ boot();
 
 </script>
 </body>
-</html>
+  </html>
