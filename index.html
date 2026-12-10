@@ -241,6 +241,15 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
 .ghost.copy{min-width:104px;text-align:center;transition:color .15s,border-color .15s,background .15s}
 .ghost.copy.done{color:#7ef2c4;border-color:#2f7f66;background:rgba(126,242,196,.12)}
 
+/* decode block */
+#decodeBlock summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+#decodeBlock summary::-webkit-details-marker { display: none; }
+#decodeBlock summary h2 { margin: 0; }
+#decodeBlock .chev { margin-left: auto; color: #7ef2c4; font: 600 15px ui-monospace, monospace; }
+#decodeBlock[open] .chev { transform: rotate(45deg); }
+#decodeBlock .fine { margin: 10px 0 12px; }
+#decodeBlock .drop { margin-bottom: 12px; }
+
 </style>
 </head>
 <body>
@@ -325,6 +334,23 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
       </button>
       <p class="fine" id="formatNote">MP4 if your browser can write it, otherwise WebM.</p>
     </div>
+
+    <details class="block" id="decodeBlock">
+      <summary><h2>Decode</h2><span class="chev" aria-hidden="true">+</span></summary>
+      <p class="fine">Got the frame texts from a reel? Load that folder and you get the video back — the same frames, at the same rate.</p>
+      <label class="drop" id="frameDrop">
+        <input type="file" id="frameInput" webkitdirectory multiple hidden>
+        <strong id="frameTitle">Choose the _ascii folder</strong>
+        <span id="frameSub">f_00000.txt, f_00001.txt …</span>
+      </label>
+      <div class="row">
+        <label for="decFps">Frame rate</label>
+        <input id="decFps" class="slider" type="range" min="6" max="30" value="12">
+        <output id="decFpsOut">12</output>
+      </div>
+      <button class="primary" id="decBtn" type="button" disabled>Rebuild video</button>
+      <p class="fine" id="decNote">The browser writes WebM; the script writes MP4.</p>
+    </details>
   </section>
 
   <section class="preview">
@@ -446,12 +472,15 @@ function textCanvas(text) {
 
 
 /* ---- js/code.js ---- */
-/* The code that scrolls under the art. Plausible Python, tokenised for colour. */
+/* The code that scrolls under the art, and the code the Copy button hands you.
+   SCRIPT is asciireel/ascii_reel.py, kept byte for byte. */
 
 const SCRIPT = `# ascii_reel.py - a photo or a video becomes an ASCII reel that looks like the Codecrt demo:
 # a terminal window with the art, the code panel underneath, warm ink on near-black.
 # Photo:  python ascii_reel.py portrait.jpg --cols 104 --out portrait.png
 # Video:  python ascii_reel.py clip.mp4 --fps 12 --out reel.mp4
+# Decode: python ascii_reel.py reel_ascii/ -ex --fps 12 --out back.mp4
+#         (the folder of .txt frames the encoder writes next to the reel)
 # Needs: pip install pillow          (stills)
 #        ffmpeg on your PATH        (video only)
 import argparse, math, os, shutil, subprocess, sys, tempfile
@@ -464,11 +493,17 @@ DIM = (128, 126, 138)    # chrome and line numbers
 ACCENT = (126, 242, 196)
 W, H = 1080, 1920
 WIN = (44, 150, 1036, 1740)          # left, top, right, bottom of the terminal window
+FILL_WIN = (24, 56, 1056, 1864)      # --fill: the window the art gets almost all of
+LAYOUT_MARK = "layout.info"          # written into the text folder so -ex rebuilds the same frame
 ROW_FACTOR = 0.48
 COLS = 104
 STRETCH_LO, STRETCH_HI = 2, 95       # per-frame percentile stretch
 TARGET = 0.45            # median cell of the subject lands here after the curve
 DENSE_CAP = 0.15                     # at most this much of the grid on the two densest chars
+
+FILL_CAP = 0.5          # --fill: let the bright side of the subject actually get bright
+FILL_GAMMA = 2.6        # --fill: a darker curve keeps the face from turning into a grey field
+ART_ASPECT = 1.573      # art box in --fill, tall over wide
 
 MONO = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
         "/System/Library/Fonts/Menlo.ttc",
@@ -515,7 +550,13 @@ def background_mask(px, cols, rows):
     """Flood fill from the border over pixels sitting at the border's own level."""
     border = [px[x, y] for x in range(cols) for y in (0, rows - 1)]
     border += [px[x, y] for y in range(rows) for x in (0, cols - 1)]
-    level = sorted(border)[len(border) // 2]
+    # the most common level on the edge is the backdrop; a median can land on a bright shirt
+    counts = {}
+    for v in border:
+        b = v // 8
+        counts[b] = counts.get(b, 0) + 1
+    top = max(counts.items(), key=lambda kv: kv[1])[0]
+    level = int((top + 0.5) * 8)
     close = [[abs(px[x, y] - level) < 19 for x in range(cols)] for y in range(rows)]
     seen = [[False] * cols for _ in range(rows)]
     stack = []
@@ -535,10 +576,12 @@ def background_mask(px, cols, rows):
                 stack.append((nx, ny))
     return seen
 
-def grid(img, cols=COLS, gamma=None):
+def grid(img, cols=COLS, gamma=None, rows=None, dense_cap=DENSE_CAP):
     """Photo -> rows of characters, using the tone handling the demo uses."""
     w, h = img.size
-    rows = max(1, int(cols * h / w * ROW_FACTOR))
+    if rows is None:
+        rows = max(1, int(cols * h / w * ROW_FACTOR))
+    rows = max(1, int(rows))
     small = img.convert("L").resize((cols, rows), Image.LANCZOS)
     px = small.load()
     bg = background_mask(px, cols, rows)
@@ -566,7 +609,7 @@ def grid(img, cols=COLS, gamma=None):
     k = 1.0
     for _ in range(24):
         dense = sum(1 for line in cells for t in line if t * k >= 0.78)
-        if dense <= DENSE_CAP * cols * rows:
+        if dense <= dense_cap * cols * rows:
             break
         k *= 0.94
     out = []
@@ -582,11 +625,25 @@ def source_lines():
     except OSError:
         return ["# ascii_reel.py"]
 
-def draw_frame(lines, cols=COLS, visible_code=None):
-    """One 1080x1920 frame: terminal window with the art, code panel below it."""
+def draw_frame(lines, cols=COLS, visible_code=None, fill=False):
+    """One 1080x1920 frame: the art, inside a terminal window.
+
+    fill=False keeps the demo layout - art on top, a tall code panel under it.
+    fill=True gives the art nearly the whole frame and leaves a three line code strip,
+    so the picture is what you look at.
+    """
+    if fill:
+        x0, y0, x1, y1 = FILL_WIN
+        code_lh = 18
+        art_top = y0 + 74
+        art_bottom = y1 - 40 - 10 - code_lh * 3 - 6
+    else:
+        x0, y0, x1, y1 = WIN
+        code_lh = 21
+        art_top = y0 + 80
+        art_bottom = y0 + 54 + int((y1 - y0 - 54) * 0.62)
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
-    x0, y0, x1, y1 = WIN
     d.rounded_rectangle([x0, y0, x1, y1], 18, fill=(11, 14, 26), outline=(34, 36, 52), width=2)
     # title bar
     d.rounded_rectangle([x0, y0, x1, y0 + 54], 18, fill=(16, 19, 33))
@@ -599,8 +656,6 @@ def draw_frame(lines, cols=COLS, visible_code=None):
     d.text((x1 - 22 - d.textlength(meta, font=f_title), y0 + 18), meta, font=f_title, fill=DIM)
     # the art
     rows = len(lines)
-    art_top = y0 + 80
-    art_bottom = y0 + 54 + int((y1 - y0 - 54) * 0.62)
     cell_h = (art_bottom - art_top) / max(1, rows)
     cell_w = (x1 - x0 - 60) / cols
     size = max(6, int(min(cell_h * 1.15, cell_w * 1.45)))
@@ -610,16 +665,15 @@ def draw_frame(lines, cols=COLS, visible_code=None):
         d.text((ax, art_top + i * cell_h), line, font=f_art, fill=INK)
     # code panel
     code = source_lines() if visible_code is None else visible_code
-    panel_top = art_bottom + 14
-    d.line([x0 + 20, panel_top - 6, x1 - 20, panel_top - 6], fill=(34, 36, 52), width=1)
-    f_code = font(15)
-    lh = 21
+    panel_top = art_bottom + 10
+    d.line([x0 + 20, panel_top - 4, x1 - 20, panel_top - 4], fill=(34, 36, 52), width=1)
+    f_code = font(15 if not fill else 14)
     gutter = x0 + 26
     body = x0 + 92
-    room = max(0, (y1 - 46 - panel_top) // lh)
+    room = max(0, (y1 - 46 - panel_top) // code_lh)
     first = max(0, len(code) - room) if len(code) > room else 0
     for i, text in enumerate(code[first:first + room]):
-        y = panel_top + 6 + i * lh
+        y = panel_top + 6 + i * code_lh
         d.text((gutter, y), str(first + i + 1), font=f_code, fill=(86, 88, 104))
         d.text((body, y), text[:104], font=f_code, fill=(214, 216, 228))
     # status bar
@@ -630,29 +684,41 @@ def draw_frame(lines, cols=COLS, visible_code=None):
     d.text((x1 - 24 - d.textlength(right, font=f_s), y1 - 31), right, font=f_s, fill=DIM)
     return img
 
+def fill_rows(a):
+    """Rows that make a character roughly fill its cell in the --fill art box."""
+    return max(1, int(round(a.cols * ART_ASPECT / 1.45)))
+
 def is_video(path):
     return path.lower().endswith((".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"))
 
-def main():
-    ap = argparse.ArgumentParser(description="Photo or video to an ASCII reel.")
-    ap.add_argument("source")
-    ap.add_argument("--cols", type=int, default=COLS)
-    ap.add_argument("--fps", type=int, default=12)
-    ap.add_argument("--out", default=None)
-    a = ap.parse_args()
-    if not os.path.exists(a.source):
-        sys.exit("no such file: " + a.source)
+def read_lines(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read().splitlines()
 
+def write_lines(lines, path):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+def frame_paths(folder):
+    return sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".txt"))
+
+def encode(a):
+    stem = os.path.splitext(a.source)[0]
     if not is_video(a.source):
-        lines, _ = grid(load(a.source), a.cols)
-        out = a.out or os.path.splitext(a.source)[0] + ".png"
-        draw_frame(lines, a.cols).save(out)
-        print("wrote", out, "-", len(lines), "rows x", a.cols, "cols")
+        lines, _ = grid(load(a.source), a.cols, a.gamma,
+                        rows=fill_rows(a) if a.fill else None,
+                        dense_cap=FILL_CAP if a.fill else DENSE_CAP)
+        txt = a.out if (a.out or "").endswith(".txt") else stem + ".txt"
+        png = os.path.splitext(txt)[0] + ".png"
+        write_lines(lines, txt)
+        draw_frame(lines, a.cols, fill=a.fill).save(png)
+        print("wrote", txt, "and", png, "-", len(lines), "rows x", a.cols, "cols")
         return
 
     if not shutil.which("ffmpeg"):
         sys.exit("ffmpeg is needed for video: install it and try again")
-    out = a.out or os.path.splitext(a.source)[0] + "_reel.mp4"
+    out = a.out or stem + "_reel.mp4"
+    text_dir = os.path.splitext(out)[0] + "_ascii"
     tmp = tempfile.mkdtemp(prefix="ascii_reel_")
     try:
         subprocess.run(["ffmpeg", "-v", "error", "-i", a.source, "-vf",
@@ -660,20 +726,129 @@ def main():
         frames = sorted(f for f in os.listdir(tmp) if f.startswith("f_"))
         if not frames:
             sys.exit("ffmpeg produced no frames")
+        if not os.path.isdir(text_dir):
+            os.makedirs(text_dir)
+        with open(os.path.join(text_dir, LAYOUT_MARK), "w", encoding="utf-8") as f:
+            f.write("fill\n" if a.fill else "demo\n")
         gamma = None
         for i, name in enumerate(frames, 1):
-            lines, gamma = grid(load(os.path.join(tmp, name)), a.cols, gamma)
-            draw_frame(lines, a.cols).save(os.path.join(tmp, "a_%05d.png" % i))
+            g_use = a.gamma or (FILL_GAMMA if a.fill and gamma is None else gamma)
+            lines, gamma = grid(load(os.path.join(tmp, name)), a.cols,
+                                g_use,
+                                rows=fill_rows(a) if a.fill else None,
+                                dense_cap=FILL_CAP if a.fill else DENSE_CAP)
+            write_lines(lines, os.path.join(text_dir, "f_%05d.txt" % i))
+            draw_frame(lines, a.cols, fill=a.fill).save(os.path.join(tmp, "a_%05d.png" % i))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps),
                         "-i", os.path.join(tmp, "a_%05d.png"), "-c:v", "libx264",
                         "-pix_fmt", "yuv420p", out], check=True)
-        print("wrote", out, "-", len(frames), "frames at", a.fps, "fps")
+        print("wrote", out, "and", text_dir + "/", "-", len(frames), "frames at", a.fps, "fps")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+def decode(a):
+    """A folder of ASCII frame texts -> the same video again."""
+    src = a.source
+    if not os.path.isdir(src):
+        sys.exit("decode needs a folder of .txt frames, e.g. reel_ascii/ - got " + src)
+    paths = frame_paths(src)
+    if not paths:
+        sys.exit("no .txt frames in " + src)
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg is needed to write video: install it and try again")
+    mark = os.path.join(src, LAYOUT_MARK)
+    fill = a.fill
+    if not fill and os.path.exists(mark):
+        with open(mark, encoding="utf-8") as f:
+            fill = f.read().strip() == "fill"
+    out = a.out or os.path.basename(os.path.normpath(src)) + "_back.mp4"
+    tmp = tempfile.mkdtemp(prefix="ascii_back_")
+    try:
+        for i, p in enumerate(paths, 1):
+            lines = read_lines(p)
+            cols = max(len(l) for l in lines) if lines else 1
+            draw_frame(lines, cols, fill=fill).save(os.path.join(tmp, "a_%05d.png" % i))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(a.fps),
+                        "-i", os.path.join(tmp, "a_%05d.png"), "-c:v", "libx264",
+                        "-pix_fmt", "yuv420p", out], check=True)
+        print("wrote", out, "-", len(paths), "frames at", a.fps, "fps")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+def main():
+    ap = argparse.ArgumentParser(description="Photo or video to an ASCII reel, and back again.")
+    ap.add_argument("source")
+    ap.add_argument("-ex", "--decode", action="store_true",
+                    help="read a folder of ASCII frame texts and rebuild the video")
+    ap.add_argument("--cols", type=int, default=COLS)
+    ap.add_argument("--fps", type=int, default=12)
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--gamma", type=float, default=None,
+                    help="tone curve; higher darkens. Default: chosen per clip")
+    ap.add_argument("--fill", action="store_true",
+                    help="art fills the frame, code shrinks to a three line strip")
+    a = ap.parse_args()
+    if not os.path.exists(a.source):
+        sys.exit("no such file: " + a.source)
+    decode(a) if a.decode else encode(a)
 
 if __name__ == "__main__":
     main()
 `;
+
+const LINES = SCRIPT.split("\n");
+const GAP = 6;
+
+function lineAt(i) {
+  const span = LINES.length + GAP;
+  const k = ((i % span) + span) % span;
+  return k < LINES.length ? LINES[k] : "";
+}
+
+const KEYWORDS = new Set(("def class return if elif else for while in not and or import from as with try except finally raise yield lambda pass break continue global nonlocal assert del is None True False async await").split(" "));
+const BUILTINS = new Set(("print len range int float str list dict set tuple open enumerate zip map filter sorted sum min max abs round type isinstance getattr setattr hasattr super next iter bytes bytearray format repr input divmod any all chr ord hex oct bin vars dir id hash slice frozenset reversed").split(" "));
+
+function tokenize(line) {
+  const out = [];
+  let i = 0;
+  const push = (t, s) => { if (s) out.push({ t, s }); };
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === "#") { push("comment", line.slice(i)); break; }
+    if (ch === '"' || ch === "'") {
+      const q = line.slice(i, i + 3) === ch.repeat(3) ? ch.repeat(3) : ch;
+      const end = line.indexOf(q, i + q.length);
+      const stop = end === -1 ? line.length : end + q.length;
+      push("string", line.slice(i, stop));
+      i = stop;
+      continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      let j = i;
+      while (j < line.length && /[0-9._xob]/.test(line[j])) j += 1;
+      push("number", line.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i;
+      while (j < line.length && /[A-Za-z0-9_]/.test(line[j])) j += 1;
+      const word = line.slice(i, j);
+      let k = j;
+      while (k < line.length && line[k] === " ") k += 1;
+      if (KEYWORDS.has(word)) push("keyword", word);
+      else if (line[k] === "(") push("func", word);
+      else if (BUILTINS.has(word)) push("builtin", word);
+      else if (word === word.toUpperCase() && word.length > 2) push("const", word);
+      else push("text", word);
+      i = j;
+      continue;
+    }
+    push("text", ch);
+    i += 1;
+  }
+  return out;
+}
 
 
 /* ---- js/recorder.js ---- */
@@ -737,6 +912,106 @@ class CanvasRecorder {
       try { this.recorder.stop(); } catch (e) { resolve(null); }
     });
   }
+}
+
+
+/* ---- js/decode.js ---- */
+/* Decode: a folder of ASCII frame texts -> the same composed frames, and a video.
+   Mirrors draw_frame() in ascii_reel.py so the page and the script agree. */
+
+const DC_W = 1080, DC_H = 1920;
+const DC_WIN = [44, 150, 1036, 1740];
+const DC_FILL_WIN = [24, 56, 1056, 1864];
+const DC_BG = "#050514", DC_INK = "#f0dccd", DC_DIM = "#80808a", DC_ACCENT = "#7ef2c4";
+const DC_PANEL = "#0b0e1a", DC_CHROME = "#101321", DC_LINE = "#22242f";
+
+function dcRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawFrame(ctx, lines, source, fill) {
+  const code = (source || SCRIPT).split("\n");
+  ctx.fillStyle = DC_BG;
+  ctx.fillRect(0, 0, DC_W, DC_H);
+  const win = fill ? DC_FILL_WIN : DC_WIN;
+  const [x0, y0, x1, y1] = win;
+  dcRoundRect(ctx, x0, y0, x1 - x0, y1 - y0, 18);
+  ctx.fillStyle = DC_PANEL; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = DC_LINE; ctx.stroke();
+  ctx.save();
+  dcRoundRect(ctx, x0, y0, x1 - x0, y1 - y0, 18); ctx.clip();
+  ctx.fillStyle = DC_CHROME;
+  ctx.fillRect(x0, y0, x1 - x0, 54);
+  ["#ff5f57", "#ffbd2e", "#27c93f"].forEach((c, i) => {
+    ctx.beginPath();
+    ctx.arc(x0 + 29 + i * 26, y0 + 28, 7, 0, Math.PI * 2);
+    ctx.fillStyle = c; ctx.fill();
+  });
+  ctx.textBaseline = "top";
+  ctx.font = "19px ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace";
+  ctx.fillStyle = "#c6cad8";
+  ctx.fillText("ascii_reel.py", x0 + 120, y0 + 17);
+  ctx.fillStyle = DC_DIM;
+  const meta = "Python 3.12  ·  utf-8";
+  ctx.fillText(meta, x1 - 22 - ctx.measureText(meta).width, y0 + 17);
+
+  const rows = lines.length;
+  const cols = lines.reduce((m, l) => Math.max(m, l.length), 1);
+  const codeLh = fill ? 18 : 21;
+  const artTop = y0 + (fill ? 74 : 80);
+  const artBottom = fill ? y1 - 40 - 10 - codeLh * 3 - 6
+                         : y0 + 54 + Math.round((y1 - y0 - 54) * 0.62);
+  const cellH = (artBottom - artTop) / Math.max(1, rows);
+  const cellW = (x1 - x0 - 60) / cols;
+  const size = Math.max(6, Math.floor(Math.min(cellH * 1.15, cellW * 1.45)));
+  ctx.font = size + "px ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace";
+  ctx.fillStyle = DC_INK;
+  const ax = x0 + (x1 - x0 - cols * cellW) / 2;
+  lines.forEach((line, i) => ctx.fillText(line, ax, artTop + i * cellH));
+
+  const panelTop = artBottom + 14;
+  ctx.strokeStyle = DC_LINE; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x0 + 20, panelTop - 6); ctx.lineTo(x1 - 20, panelTop - 6); ctx.stroke();
+  ctx.font = (fill ? "14px" : "15px") + " ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace";
+  const lh = codeLh;
+  const room = Math.max(0, Math.floor((y1 - 46 - panelTop) / lh));
+  const first = code.length > room ? code.length - room : 0;
+  for (let i = 0; i < Math.min(room, code.length); i += 1) {
+    const y = panelTop + 6 + i * lh;
+    ctx.fillStyle = "#565868";
+    ctx.fillText(String(first + i + 1), x0 + 26, y);
+    ctx.fillStyle = "#d6d8e4";
+    ctx.fillText(code[first + i].slice(0, 104), x0 + 92, y);
+  }
+  ctx.fillStyle = DC_CHROME;
+  ctx.fillRect(x0, y1 - 40, x1 - x0, 40);
+  ctx.font = (fill ? "14px" : "15px") + " ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace";
+  ctx.fillStyle = DC_ACCENT;
+  ctx.fillText("ascii_reel.py", x0 + 24, y1 - 31);
+  ctx.fillStyle = DC_DIM;
+  const right = `Ln ${first + 1}, Col 1   UTF-8   ${DC_W}x${DC_H}`;
+  ctx.fillText(right, x1 - 24 - ctx.measureText(right).width, y1 - 31);
+  ctx.restore();
+}
+
+async function readFrameFiles(fileList) {
+  const all = [...fileList];
+  const files = all.filter((f) => f.name.endsWith(".txt"));
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  const out = [];
+  for (const f of files) {
+    const text = await f.text();
+    out.push(text.replace(/\r/g, "").split("\n"));
+  }
+  const mark = all.find((f) => f.name === "layout.info");
+  const fill = mark ? (await mark.text()).trim() === "fill" : false;
+  return { frames: out, fill };
 }
 
 
@@ -1140,6 +1415,7 @@ function hexToRgb(hex) {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 const canvas = $("stage");
 const grid = new AsciiGrid();
@@ -1161,6 +1437,11 @@ const state = {
   reveal: 1,
   revealStart: -10,
   recording: false,
+  decFrames: null,
+  decFill: false,
+  decFps: 12,
+  decIndex: 0,
+  decoding: false,
 };
 
 const video = document.createElement("video");
@@ -1237,10 +1518,19 @@ function loop(now) {
     if (state.reveal < 1) {
       state.reveal = Math.min(1, (animT - state.revealStart) / 1.6);
     }
-    scene.draw(animT, {
-      codeSpeed: state.speed,
-      reveal: state.reveal,
-    });
+    if (!state.decFrames) {
+      scene.draw(animT, {
+        codeSpeed: state.speed,
+        reveal: state.reveal,
+      });
+    }
+  }
+  if (state.decFrames && !state.decoding && !state.paused) {
+    const i = Math.floor(animT * state.decFps) % state.decFrames.length;
+    if (i !== state.decIndex) {
+      state.decIndex = i;
+      drawFrame(canvas.getContext("2d"), state.decFrames[i], SCRIPT, state.decFill);
+    }
   }
   if (state.recording) {
     const left = Math.max(0, (recStopAt - performance.now()) / 1000);
@@ -1356,6 +1646,78 @@ async function stopRecording() {
   toast(`Saved a ${ext.toUpperCase()} — ${(blob.size / 1048576).toFixed(1)} MB`);
 }
 
+
+/* ── decode ── */
+
+function stampNow() {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function saveBlob(blob, ext, label) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `codecrt-decoded-${stampNow()}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 6000);
+  toast(`${label} — ${(blob.size / 1048576).toFixed(1)} MB`);
+}
+
+async function loadFrames(fileList) {
+  const { frames, fill } = await readFrameFiles(fileList);
+  if (!frames.length) { toast("No .txt frame files in that folder"); return; }
+  state.decFrames = frames;
+  state.decFill = fill;
+  state.decIndex = 0;
+  state.paused = true;
+  animT = 0;
+  drawFrame(canvas.getContext("2d"), frames[0], SCRIPT, fill);
+  $("pauseBtn").textContent = "Resume";
+  $("decBtn").disabled = false;
+  $("frameTitle").textContent = `${frames.length} frames loaded`;
+  $("frameSub").textContent = `${frames[0].length} rows · ${(frames.length / state.decFps).toFixed(1)}s at ${state.decFps} fps`;
+  toast("Frames loaded — press Rebuild video");
+}
+
+async function rebuildVideo() {
+  if (!state.decFrames) { toast("Load the frame folder first"); return; }
+  const fps = state.decFps;
+  const frames = state.decFrames;
+  const rec = new CanvasRecorder(canvas, Math.round(fps));
+  if (!rec.supported) { toast("This browser cannot record canvas video"); return; }
+  const ctx = canvas.getContext("2d");
+  state.decoding = true;
+  state.decIndex = 0;
+  $("decBtn").disabled = true;
+  $("decBtn").textContent = "Recording…";
+  drawFrame(ctx, frames[0], SCRIPT, state.decFill);
+  rec.start();
+  const t0 = performance.now();
+  const dur = (frames.length / fps) * 1000;
+  await new Promise((resolve) => {
+    const step = (now) => {
+      const el = now - t0;
+      const i = Math.min(frames.length - 1, Math.floor((el / 1000) * fps));
+      if (i !== state.decIndex) {
+        state.decIndex = i;
+        drawFrame(ctx, frames[i], SCRIPT, state.decFill);
+      }
+      if (el >= dur) resolve();
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  const blob = await rec.stop();
+  state.decoding = false;
+  $("decBtn").disabled = false;
+  $("decBtn").textContent = "Rebuild video";
+  if (!blob) { toast("Nothing was recorded"); return; }
+  saveBlob(blob, extensionFor(rec.mime), `Saved ${extensionFor(rec.mime).toUpperCase()} — ${frames.length} frames at ${fps} fps`);
+}
+
 /* ── wiring ── */
 
 function wire() {
@@ -1443,6 +1805,19 @@ function wire() {
     sampleNow();
   });
 
+  $("frameInput").addEventListener("change", (ev) => {
+    const files = ev.target.files;
+    loadFrames(files || []);
+  });
+  $("decFps").addEventListener("input", (ev) => {
+    state.decFps = Number(ev.target.value);
+    $("decFpsOut").textContent = String(state.decFps);
+    if (state.decFrames) {
+      $("frameSub").textContent = `${state.decFrames[0].length} rows · ${(state.decFrames.length / state.decFps).toFixed(1)}s at ${state.decFps} fps`;
+    }
+  });
+  $("decBtn").addEventListener("click", rebuildVideo);
+
   $("recBtn").addEventListener("click", () => {
     if (state.recording) stopRecording();
     else startRecording();
@@ -1465,6 +1840,9 @@ function wire() {
   });
 
   const mime = recorder.mime;
+  $("decNote").textContent = mime
+    ? `Rebuilds ${mime.includes("mp4") ? "an MP4 (H.264)" : "a WebM"} in this tab. The script writes MP4 with ffmpeg.`
+    : "This browser cannot record canvas video. Try Chrome or Edge.";
   $("formatNote").textContent = mime
     ? `Saves ${mime.includes("mp4") ? "MP4 (H.264)" : "WebM"} straight from this tab — no upload, no credits.`
     : "This browser cannot record canvas video. Try Chrome or Edge.";
@@ -1489,6 +1867,9 @@ function boot() {
     recorder,
     startRecording,
     stopRecording,
+    loadFrames,
+    rebuildVideo,
+    drawFrame,
     setSource,
     loadFile,
   };
