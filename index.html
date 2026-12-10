@@ -483,7 +483,7 @@ const SCRIPT = `# ascii_reel.py - a photo or a video becomes an ASCII reel that 
 #         (the folder of .txt frames the encoder writes next to the reel)
 # Needs: pip install pillow          (stills)
 #        ffmpeg on your PATH        (video only)
-import argparse, math, os, shutil, subprocess, sys, tempfile
+import argparse, base64, hashlib, math, os, shutil, subprocess, sys, tempfile, zlib
 from PIL import Image, ImageDraw, ImageFont
 
 RAMP = " .:-=+*#%@"
@@ -775,11 +775,61 @@ def decode(a):
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
+
+PACK_HEAD = "# ascii_reel pack v1"
+PACK_LINE = 100          # characters of base64 per line
+
+def pack(a):
+    """A video file -> one text file. Unpack gives the same bytes back."""
+    src = a.source
+    with open(src, "rb") as f:
+        data = f.read()
+    blob = base64.b64encode(zlib.compress(data, 9)).decode("ascii")
+    out = a.out or os.path.splitext(src)[0] + "_code.txt"
+    lines = [PACK_HEAD,
+             "# file: " + os.path.basename(src),
+             "# bytes: %d" % len(data),
+             "# sha256: " + hashlib.sha256(data).hexdigest(),
+             "# zlib+base64"]
+    lines += [blob[i:i + PACK_LINE] for i in range(0, len(blob), PACK_LINE)]
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print("wrote", out, "-", len(lines) - 5, "lines of base64,", len(data), "bytes of video")
+
+def unpack(a):
+    """The text file back into exactly the video that was packed."""
+    src = a.source
+    with open(src, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    if not lines or not lines[0].startswith(PACK_HEAD):
+        sys.exit("not an ascii_reel pack file: " + src)
+    name, want = None, None
+    for line in lines[1:]:
+        if line.startswith("# file: "):
+            name = line[len("# file: "):].strip()
+        elif line.startswith("# bytes: "):
+            want = int(line[len("# bytes: "):].strip())
+    blob = "".join(l.strip() for l in lines if not l.startswith("#"))
+    data = zlib.decompress(base64.b64decode(blob))
+    if want is not None and len(data) != want:
+        sys.exit("size mismatch: header says %d, decoded %d" % (want, len(data)))
+    stem = os.path.splitext(os.path.basename(src))[0]
+    if stem.endswith("_code"):
+        stem = stem[:-5]
+    out = a.out or (name if name and os.path.splitext(name)[0] == stem else stem + "_back.mp4")
+    with open(out, "wb") as f:
+        f.write(data)
+    print("wrote", out, "-", len(data), "bytes, sha256", hashlib.sha256(data).hexdigest()[:16])
+
 def main():
     ap = argparse.ArgumentParser(description="Photo or video to an ASCII reel, and back again.")
     ap.add_argument("source")
     ap.add_argument("-ex", "--decode", action="store_true",
                     help="read a folder of ASCII frame texts and rebuild the video")
+    ap.add_argument("--pack", action="store_true",
+                    help="a video file becomes one text file that unpacks back to the same bytes")
+    ap.add_argument("--unpack", action="store_true",
+                    help="turn a --pack text file back into the video it came from")
     ap.add_argument("--cols", type=int, default=COLS)
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--out", default=None)
@@ -790,7 +840,14 @@ def main():
     a = ap.parse_args()
     if not os.path.exists(a.source):
         sys.exit("no such file: " + a.source)
-    decode(a) if a.decode else encode(a)
+    if a.pack:
+        pack(a)
+    elif a.unpack:
+        unpack(a)
+    elif a.decode:
+        decode(a)
+    else:
+        encode(a)
 
 if __name__ == "__main__":
     main()
