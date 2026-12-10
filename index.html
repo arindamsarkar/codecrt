@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Codecrt — turn a photo or video into an ASCII code reel</title>
+<title>Codecrt — ASCII code reels, and a file that turns into text and back</title>
 <meta name="description" content="Turn a photo, a video clip or a line of text into an ASCII animation inside a code editor, with code scrolling below. Exports a 1080x1920 video. Runs entirely in your browser.">
 <meta name="theme-color" content="#0b0e14">
 <link rel="manifest" href="data:application/manifest+json;base64,eyJuYW1lIjoiQ29kZWNydCBcdTIwMTQgQVNDSUkgY29kZSByZWVsIG1ha2VyIiwic2hvcnRfbmFtZSI6IkNvZGVjcnQiLCJkZXNjcmlwdGlvbiI6IlR1cm4gYSBwaG90byBvciBhIHZpZGVvIGludG8gYW4gQVNDSUkgYW5pbWF0aW9uIGluc2lkZSBhIGNvZGUgZWRpdG9yIGFuZCBleHBvcnQgYSAxMDgweDE5MjAgdmlkZW8uIFJ1bnMgaW4gdGhlIGJyb3dzZXIuIiwic3RhcnRfdXJsIjoiLi8iLCJzY29wZSI6Ii4vIiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJiYWNrZ3JvdW5kX2NvbG9yIjoiIzBiMGUxNCIsInRoZW1lX2NvbG9yIjoiIzBiMGUxNCIsImljb25zIjpbeyJzcmMiOiJkYXRhOmltYWdlL3N2Zyt4bWw7YmFzZTY0LFBITjJaeUI0Yld4dWN6MGlhSFIwY0RvdkwzZDNkeTUzTXk1dmNtY3ZNakF3TUM5emRtY2lJSFpwWlhkQ2IzZzlJakFnTUNBeE1qZ2dNVEk0SWo0S0lDQThjbVZqZENCM2FXUjBhRDBpTVRJNElpQm9aV2xuYUhROUlqRXlPQ0lnY25nOUlqSTJJaUJtYVd4c1BTSWpNR0l3WlRFMElpOCtDaUFnUEhKbFkzUWdlRDBpTVRZaUlIazlJakkwSWlCM2FXUjBhRDBpT1RZaUlHaGxhV2RvZEQwaU9EQWlJSEo0UFNJeE1DSWdabWxzYkQwaUl6QmtNVEV4TnlJZ2MzUnliMnRsUFNJak1qUXlZek00SWlCemRISnZhMlV0ZDJsa2RHZzlJak1pTHo0S0lDQThZMmx5WTJ4bElHTjRQU0l6TUNJZ1kzazlJak0zSWlCeVBTSXpMalVpSUdacGJHdzlJaU5tWmpWbU5UY2lMejQ4WTJseVkyeGxJR040UFNJME1pSWdZM2s5SWpNM0lpQnlQU0l6TGpVaUlHWnBiR3c5SWlObVpXSmpNbVVpTHo0OFkybHlZMnhsSUdONFBTSTFOQ0lnWTNrOUlqTTNJaUJ5UFNJekxqVWlJR1pwYkd3OUlpTXlPR000TkRBaUx6NEtJQ0E4Y0dGMGFDQmtQU0pOTXpBZ05UUnNNVEFnT0MweE1DQTRUVFE0SURjd2FERTJJaUJ6ZEhKdmEyVTlJaU0zWldVM09EY2lJSE4wY205clpTMTNhV1IwYUQwaU5DSWdabWxzYkQwaWJtOXVaU0lnYzNSeWIydGxMV3hwYm1WallYQTlJbkp2ZFc1a0lpQnpkSEp2YTJVdGJHbHVaV3B2YVc0OUluSnZkVzVrSWk4K0NpQWdQR2NnWm1sc2JEMGlJemRsWlRjNE55SStQSEpsWTNRZ2VEMGlNekFpSUhrOUlqZzBJaUIzYVdSMGFEMGlOaUlnYUdWcFoyaDBQU0kySWk4K1BISmxZM1FnZUQwaU5EQWlJSGs5SWpnMElpQjNhV1IwYUQwaU5pSWdhR1ZwWjJoMFBTSTJJaTgrUEhKbFkzUWdlRDBpTlRBaUlIazlJamcwSWlCM2FXUjBhRDBpTmlJZ2FHVnBaMmgwUFNJMklpOCtQSEpsWTNRZ2VEMGlOakFpSUhrOUlqZzBJaUIzYVdSMGFEMGlOaUlnYUdWcFoyaDBQU0kySWk4K1BISmxZM1FnZUQwaU56QWlJSGs5SWpnMElpQjNhV1IwYUQwaU5pSWdhR1ZwWjJoMFBTSTJJaTgrUEhKbFkzUWdlRDBpT0RBaUlIazlJamcwSWlCM2FXUjBhRDBpTmlJZ2FHVnBaMmgwUFNJMklpOCtQQzluUGdvZ0lEeG5JR1pwYkd3OUlpTXlaamRrTkdFaVBqeHlaV04wSUhnOUlqTXdJaUI1UFNJNU5DSWdkMmxrZEdnOUlqWWlJR2hsYVdkb2REMGlOQ0l2UGp4eVpXTjBJSGc5SWpRd0lpQjVQU0k1TkNJZ2QybGtkR2c5SWpZaUlHaGxhV2RvZEQwaU5DSXZQanh5WldOMElIZzlJalV3SWlCNVBTSTVOQ0lnZDJsa2RHZzlJallpSUdobGFXZG9kRDBpTkNJdlBqeHlaV04wSUhnOUlqWXdJaUI1UFNJNU5DSWdkMmxrZEdnOUlqWWlJR2hsYVdkb2REMGlOQ0l2UGp4eVpXTjBJSGc5SWpnd0lpQjVQU0k1TkNJZ2QybGtkR2c5SWpZaUlHaGxhV2RvZEQwaU5DSXZQand2Wno0S1BDOXpkbWMrQ2c9PSIsInNpemVzIjoiYW55IiwidHlwZSI6ImltYWdlL3N2Zyt4bWwiLCJwdXJwb3NlIjoiYW55In1dfQ==">
@@ -250,6 +250,21 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
 #decodeBlock .fine { margin: 10px 0 12px; }
 #decodeBlock .drop { margin-bottom: 12px; }
 
+/* encrypt / decrypt */
+.crypt { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+@media (max-width: 900px) { .crypt { grid-template-columns: 1fr; } }
+.crypt-card { background: #0b0e1a; border: 1px solid #22242f; border-radius: 16px; padding: 22px; }
+.crypt-card h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: #7ef2c4; }
+.crypt-card .drop { margin: 14px 0; }
+.crypt .hash { display: flex; gap: 10px; align-items: baseline; margin: 10px 0; font: 13px ui-monospace, monospace; }
+.crypt .hash span { color: #80808a; min-width: 108px; }
+.crypt .hash code { color: #f0dccd; word-break: break-all; }
+.crypt .primary { display: inline-block; margin-top: 12px; text-decoration: none; }
+.crypt .ok { color: #7ef2c4 !important; }
+.crypt .bad { color: #ff7b72 !important; }
+
+.panel.crypt-mode > .block:not(.source) { display: none; }
+
 </style>
 </head>
 <body>
@@ -266,12 +281,13 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
 
 <main class="app">
   <section class="panel">
-    <div class="block">
+    <div class="block source">
       <h2>Source</h2>
       <div class="tabs" id="sourceTabs" role="tablist">
         <button class="on" data-source="photo" type="button">Photo</button>
         <button data-source="video" type="button">Video</button>
         <button data-source="text" type="button">Text</button>
+        <button data-source="encrypt" type="button">Encrypt</button>
       </div>
       <label class="drop" id="drop">
         <input type="file" id="fileInput" accept="image/*,video/*" hidden>
@@ -368,6 +384,33 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); 
         <button class="rate" type="button" data-rate="2" aria-pressed="false">2&times;</button>
       </div>
       <button class="ghost" id="pauseBtn" type="button">Pause</button>
+    </div>
+  </section>
+
+  <section class="preview crypt" id="cryptPane" hidden>
+    <div class="crypt-card">
+      <h2>Encrypt</h2>
+      <p class="fine">A video or any file goes in, a text code comes out. Everything happens in this tab; nothing is uploaded.</p>
+      <label class="drop" id="encDrop">
+        <input type="file" id="encInput" hidden>
+        <strong id="encTitle">Drop a file</strong>
+        <span id="encSub">video, photo, zip, anything</span>
+      </label>
+      <div class="hash"><span>File SHA-256</span><code id="encHash">—</code></div>
+      <div class="hash"><span>Code file</span><code id="encInfo">—</code></div>
+      <a class="primary" id="encSave" hidden download>Download code.txt</a>
+    </div>
+    <div class="crypt-card">
+      <h2>Decrypt</h2>
+      <p class="fine">A code file goes in, the exact original file comes out, with its own name and bytes.</p>
+      <label class="drop" id="decDrop">
+        <input type="file" id="decInput" accept=".txt,text/plain" hidden>
+        <strong id="decTitle">Drop code.txt</strong>
+        <span id="decSub">the file Encrypt made</span>
+      </label>
+      <div class="hash"><span>Restored SHA-256</span><code id="decHash">—</code></div>
+      <div class="hash"><span>Match</span><code id="decMatch">—</code></div>
+      <a class="primary" id="decSave" hidden download>Download the file</a>
     </div>
   </section>
 </main>
@@ -1072,6 +1115,85 @@ async function readFrameFiles(fileList) {
 }
 
 
+/* ---- js/crypt.js ---- */
+/* Encrypt / decrypt: a file becomes a text code, and the code becomes the file again.
+   Same format as ascii_reel.py --pack: header lines, then zlib+base64 at 100 chars a line. */
+
+const PACK_HEAD = "# ascii_reel pack v1";
+const PACK_LINE = 100;
+
+function toHex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(bytes) {
+  const buf = bytes instanceof ArrayBuffer ? bytes : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  return toHex(await crypto.subtle.digest("SHA-256", buf));
+}
+
+function bytesToB64(bytes) {
+  let out = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(out);
+}
+
+function b64ToBytes(text) {
+  const bin = atob(text);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function inflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function packFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const sha = await sha256Hex(bytes);
+  const packed = await deflate(bytes);
+  const blob = bytesToB64(packed);
+  const lines = [
+    PACK_HEAD,
+    "# file: " + file.name,
+    "# bytes: " + bytes.length,
+    "# sha256: " + sha,
+    "# zlib+base64",
+  ];
+  for (let i = 0; i < blob.length; i += PACK_LINE) lines.push(blob.slice(i, i + PACK_LINE));
+  const text = lines.join("\n") + "\n";
+  return { name: file.name.replace(/\.[^.]*$/, "") + "_code.txt", text, sha, size: bytes.length, codeSize: new Blob([text]).size };
+}
+
+async function unpackText(text) {
+  const lines = text.split(/\r?\n/);
+  if (!lines.length || !lines[0].startsWith(PACK_HEAD)) throw new Error("That is not an ascii_reel code file.");
+  let name = "restored.bin";
+  let want = null;
+  let wantSha = null;
+  for (const line of lines.slice(1)) {
+    if (line.startsWith("# file: ")) name = line.slice(8).trim();
+    else if (line.startsWith("# bytes: ")) want = Number(line.slice(9).trim());
+    else if (line.startsWith("# sha256: ")) wantSha = line.slice(10).trim();
+  }
+  const body = lines.filter((l) => l && !l.startsWith("#")).join("");
+  const bytes = await inflate(b64ToBytes(body));
+  if (want !== null && bytes.length !== want) throw new Error(`Size mismatch: header says ${want} bytes, code holds ${bytes.length}.`);
+  const sha = await sha256Hex(bytes);
+  if (wantSha && sha !== wantSha) throw new Error("SHA-256 mismatch: the code file is damaged.");
+  return { name, bytes, sha, size: bytes.length };
+}
+
+
 /* ---- js/scene.js ---- */
 /* Draws the whole 1080x1920 reel: editor window, ASCII field, scrolling code. */
 
@@ -1473,6 +1595,7 @@ function hexToRgb(hex) {
 
 
 
+
 const $ = (id) => document.getElementById(id);
 const canvas = $("stage");
 const grid = new AsciiGrid();
@@ -1601,11 +1724,16 @@ function loop(now) {
 
 function setSource(kind) {
   state.source = kind;
+  const crypt = kind === "encrypt";
+  $("cryptPane").hidden = !crypt;
+  document.querySelector(".panel").classList.toggle("crypt-mode", crypt);
+  document.querySelector(".preview:not(.crypt)").hidden = crypt;
   document.querySelectorAll("#sourceTabs button").forEach((b) => b.classList.toggle("on", b.dataset.source === kind));
   const isText = kind === "text";
-  $("drop").hidden = isText;
+  $("drop").hidden = isText || crypt;
   $("textInput").hidden = !isText;
-  $("sampleBtn").hidden = isText;
+  $("sampleBtn").hidden = isText || crypt;
+  if (crypt) return;
   const input = $("fileInput");
   input.accept = kind === "video" ? "video/*" : "image/*";
   $("dropTitle").textContent = kind === "video" ? "Choose a video clip" : "Choose a photo";
@@ -1775,6 +1903,57 @@ async function rebuildVideo() {
   saveBlob(blob, extensionFor(rec.mime), `Saved ${extensionFor(rec.mime).toUpperCase()} — ${frames.length} frames at ${fps} fps`);
 }
 
+/* ── encrypt / decrypt ── */
+
+async function doEncrypt(file) {
+  if (!file) return;
+  $("encTitle").textContent = file.name;
+  $("encSub").textContent = "working…";
+  try {
+    const r = await packFile(file);
+    $("encHash").textContent = r.sha;
+    $("encHash").classList.add("ok");
+    $("encInfo").textContent = `${r.codeSize.toLocaleString()} bytes · ${(r.codeSize / Math.max(1, r.size)).toFixed(2)}× the original`;
+    const url = URL.createObjectURL(new Blob([r.text], { type: "text/plain" }));
+    const a = $("encSave");
+    a.href = url;
+    a.download = r.name;
+    a.hidden = false;
+    a.textContent = `Download ${r.name}`;
+    $("encSub").textContent = `${r.size.toLocaleString()} bytes in, ${r.codeSize.toLocaleString()} bytes of code out`;
+    toast("Code file ready");
+  } catch (e) {
+    $("encSub").textContent = "Could not pack that file";
+    toast(String(e.message || e));
+  }
+}
+
+async function doDecrypt(file) {
+  if (!file) return;
+  $("decTitle").textContent = file.name;
+  $("decSub").textContent = "working…";
+  try {
+    const text = await file.text();
+    const r = await unpackText(text);
+    $("decHash").textContent = r.sha;
+    $("decMatch").textContent = "code verified · " + r.size.toLocaleString() + " bytes";
+    $("decMatch").classList.add("ok");
+    const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/octet-stream" }));
+    const a = $("decSave");
+    a.href = url;
+    a.download = r.name;
+    a.hidden = false;
+    a.textContent = `Download ${r.name}`;
+    $("decSub").textContent = `${r.size.toLocaleString()} bytes restored`;
+    toast("File restored");
+  } catch (e) {
+    $("decHash").textContent = "—";
+    $("decMatch").textContent = String(e.message || e);
+    $("decMatch").classList.add("bad");
+    toast("That code file could not be read");
+  }
+}
+
 /* ── wiring ── */
 
 function wire() {
@@ -1862,6 +2041,25 @@ function wire() {
     sampleNow();
   });
 
+
+  /* encrypt / decrypt */
+  $("encInput").addEventListener("change", (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    doEncrypt(f);
+  });
+  $("decInput").addEventListener("change", (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    doDecrypt(f);
+  });
+  [["encDrop", doEncrypt], ["decDrop", doDecrypt]].forEach(([id, fn]) => {
+    const el = $(id);
+    ["dragenter", "dragover"].forEach((t) => el.addEventListener(t, (ev) => { ev.preventDefault(); el.classList.add("drag"); }));
+    ["dragleave", "drop"].forEach((t) => el.addEventListener(t, (ev) => { ev.preventDefault(); el.classList.remove("drag"); }));
+    el.addEventListener("drop", (ev) => fn(ev.dataTransfer?.files?.[0]));
+  });
+
   $("frameInput").addEventListener("change", (ev) => {
     const files = ev.target.files;
     loadFrames(files || []);
@@ -1926,6 +2124,8 @@ function boot() {
     stopRecording,
     loadFrames,
     rebuildVideo,
+    doEncrypt,
+    doDecrypt,
     drawFrame,
     setSource,
     loadFile,
