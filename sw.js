@@ -1,6 +1,7 @@
 /* Offline shell for Codecrt: one page, cached on install, network-first so updates land. */
-const CACHE = "codecrt-v1";
 const SHELL = new URL("./", self.registration.scope).href;
+const CACHE_PREFIX = "codecrt:" + SHELL + ":";
+const CACHE = CACHE_PREFIX + "v1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -19,7 +20,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });

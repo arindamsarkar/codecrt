@@ -1634,13 +1634,34 @@ const state = {
   decoding: false,
 };
 
-const video = document.createElement("video");
-video.muted = true;
-video.loop = true;
-video.playsInline = true;
-video.crossOrigin = "anonymous";
-video.style.display = "none";
-document.body.appendChild(video);
+function createVideo() {
+  const element = document.createElement("video");
+  element.muted = true;
+  element.loop = true;
+  element.playsInline = true;
+  element.style.display = "none";
+  document.body.appendChild(element);
+  return element;
+}
+
+let video = createVideo();
+let activeVideoURL = null;
+let mediaRequest = 0;
+
+function releaseVideo(element, url) {
+  element.pause();
+  element.removeAttribute("src");
+  element.load();
+  element.remove();
+  if (url) URL.revokeObjectURL(url);
+}
+
+function clearActiveVideo() {
+  if (!activeVideoURL) return;
+  releaseVideo(video, activeVideoURL);
+  video = createVideo();
+  activeVideoURL = null;
+}
 
 let lastSample = 0;
 let startedAt = performance.now();
@@ -1733,6 +1754,7 @@ function loop(now) {
 /* ── source intake ── */
 
 function setSource(kind) {
+  if (kind !== state.source) ++mediaRequest;
   state.source = kind;
   const crypt = kind === "encrypt";
   $("cryptPane").hidden = !crypt;
@@ -1767,38 +1789,63 @@ function restartReveal() {
 
 async function loadFile(file) {
   if (!file) return;
-  const isVideo = file.type.startsWith("video/");
-  if (isVideo) {
-    if (state.source !== "video") setSource("video");
-    const url = URL.createObjectURL(file);
-    video.src = url;
-    video.load();
-    await video.play().catch(() => {});
+  if (!/^(image|video)\//.test(file.type)) {
+    toast("That file is not an image or a video");
+    return;
+  }
+  const request = ++mediaRequest;
+  const url = URL.createObjectURL(file);
+  if (file.type.startsWith("video/")) {
+    const next = createVideo();
+    next.src = url;
+    try {
+      await next.play();
+      if (!next.videoWidth || !next.videoHeight) throw new Error("No video frames");
+    } catch {
+      releaseVideo(next, url);
+      if (request === mediaRequest) toast("Video could not play. Try another file or convert it to MP4 (H.264) or WebM.");
+      return;
+    }
+    if (request !== mediaRequest) {
+      releaseVideo(next, url);
+      return;
+    }
+    releaseVideo(video, activeVideoURL);
+    video = next;
+    activeVideoURL = url;
     state.video = file;
     state.image = null;
+    setSource("video");
     applyGridSize();
     toast("Video loaded — every frame becomes text");
     return;
   }
-  if (!file.type.startsWith("image/")) { toast("That file is not an image or a video"); return; }
-  if (state.source !== "photo") setSource("photo");
   const img = new Image();
   img.onload = () => {
+    URL.revokeObjectURL(url);
+    if (request !== mediaRequest) return;
+    clearActiveVideo();
     state.image = img;
     state.video = null;
+    setSource("photo");
     restartReveal();
     applyGridSize();
   };
-  img.onerror = () => toast("That image could not be opened");
-  img.src = URL.createObjectURL(file);
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    if (request === mediaRequest) toast("That image could not be opened");
+  };
+  img.src = url;
 }
 
 async function loadSample() {
+  const request = ++mediaRequest;
   const img = new Image();
   img.onload = () => {
+    if (request !== mediaRequest) return;
+    clearActiveVideo();
     state.image = img;
     state.video = null;
-    state.source = "photo";
     setSource("photo");
     restartReveal();
     applyGridSize();
